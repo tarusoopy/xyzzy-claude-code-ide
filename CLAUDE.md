@@ -1,0 +1,4 @@
+- `bridge/` で `go build -trimpath -ldflags "-s -w" -o ..\bin\xyzzy-claude-bridge.exe .` を実行してビルドする。
+- `lisp/claude-ide.l` は UTF-8 で編集する（インストール時に Shift_JIS へ変換される）。
+- `bridge/` の Go コードは標準ライブラリだけを使う。
+- 中継プログラムのテストは `python test\fake_cli_test.py (Resolve-Path bin\xyzzy-claude-bridge.exe)` で実行する。
