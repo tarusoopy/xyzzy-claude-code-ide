@@ -1,5 +1,5 @@
 ;;; -*- Mode: Lisp; Package: user -*-
-;;; claude-ide.l --- xyzzy と Claude Code を連携させる (試作版 0.1.0)
+;;; claude-ide.l --- xyzzy と Claude Code を連携させる (試作版 0.1.1)
 ;;;
 ;;; 仕組み:
 ;;;   Claude Code CLI ──WebSocket── xyzzy-claude-bridge.exe ──標準入出力── xyzzy
@@ -80,6 +80,7 @@
            (string-equal (subseq f 0 n) ws)))))
 
 ;;; ---- JSON 生成 (xyzzy -> 中継) ----
+;;; xyzzy には write-string がないので、文字列の出力には princ を使う。
 
 (defun claude-ide-json-string (s)
   (with-output-to-string (o)
@@ -87,11 +88,11 @@
     (dotimes (i (length s))
       (let* ((c (char s i))
              (code (char-code c)))
-        (cond ((char= c #\") (write-string "\\\"" o))
-              ((char= c #\\) (write-string "\\\\" o))
-              ((= code 10) (write-string "\\n" o))
-              ((= code 13) (write-string "\\r" o))
-              ((= code 9) (write-string "\\t" o))
+        (cond ((char= c #\") (princ "\\\"" o))
+              ((char= c #\\) (princ "\\\\" o))
+              ((= code 10) (princ "\\n" o))
+              ((= code 13) (princ "\\r" o))
+              ((= code 9) (princ "\\t" o))
               ((< code 32) (format o "\\u00~2,'0X" code))
               (t (write-char c o)))))
     (write-char #\" o)))
@@ -100,9 +101,9 @@
   (with-output-to-string (o)
     (let ((first t))
       (dolist (s strings)
-        (unless first (write-string sep o))
+        (unless first (princ sep o))
         (setq first nil)
-        (write-string s o)))))
+        (princ s o)))))
 
 ;; 値: 文字列 / 整数 / (:array v ...) / 連想リスト
 (defun claude-ide-json (v)
@@ -266,14 +267,28 @@
       (goto-bol)
       (cons line (- pos (point))))))
 
+;; 選択範囲の (開始 . 終了) を返す。選択がなければ両方ともカーソル位置。
+;; 標準の selection-start-end は選択を解除してしまい、タイマーから呼ぶと
+;; ユーザーの選択が消えるので使わない。矩形選択はカーソル位置として扱う。
+(defun claude-ide-selection-range ()
+  (let ((type (and (pre-selection-p) (get-selection-type)))
+        (a (point))
+        (b (point)))
+    (when (member type '(1 2))
+      (setq a (selection-point)
+            b (selection-mark))
+      (when (eql type 1)                ; 行単位の選択は行頭にそろえる
+        (save-excursion
+          (goto-char a) (goto-virtual-bol) (setq a (point))
+          (goto-char b) (goto-virtual-bol) (setq b (point)))))
+    (cons (min a b) (max a b))))
+
 (defun claude-ide-current-selection ()
   (let ((file (get-buffer-file-name (selected-buffer))))
     (when (claude-ide-in-workspace-p file)
-      (let (start end)
-        (if (pre-selection-p)
-            (selection-start-end (s e)
-              (setq start (min s e) end (max s e)))
-          (setq start (point) end (point)))
+      (let* ((range (claude-ide-selection-range))
+             (start (car range))
+             (end (cdr range)))
         (when (or (/= start end) *claude-ide-share-cursor*)
           (let ((text (if (= start end) ""
                         (buffer-substring start (min end (+ start *claude-ide-max-selection-chars*)))))
@@ -303,12 +318,13 @@
   (interactive)
   (unless (claude-ide-running-p)
     (error "Claude IDE が起動していません"))
-  (let ((file (get-buffer-file-name (selected-buffer)))
-        start end)
-    (unless file (error "ファイルに関連付いたバッファではありません"))
-    (if (pre-selection-p)
-        (selection-start-end (s e) (setq start (min s e) end (max s e)))
-      (setq start (point) end (point)))
+  (let* ((file (get-buffer-file-name (selected-buffer)))
+         (range (claude-ide-selection-range))
+         (start (car range))
+         (end (cdr range)))
+    (unless file
+      (error "~A はファイルに関連付いたバッファではありません。Claude に送りたいファイルのバッファに切り替えてから実行してください"
+             (buffer-name (selected-buffer))))
     (let ((l1 (car (claude-ide-line-char start)))
           (l2 (car (claude-ide-line-char end))))
       (claude-ide-send (list (cons "op" "at")

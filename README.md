@@ -1,4 +1,4 @@
-# xyzzy 用 Claude Code 連携 (試作版 0.1.0)
+# xyzzy 用 Claude Code 連携 (試作版 0.1.1)
 
 xyzzy から Claude Code CLI に接続して、VS Code 拡張機能のように使うための試作です。
 claude-code-ide.el と同じ仕組み（Claude Code の IDE 連携プロトコル）を使っています。
@@ -9,6 +9,8 @@ Windows のコンソール: claude ──WebSocket(MCP)── xyzzy-claude-bridg
 ```
 
 xyzzy の中でターミナルを動かす必要はありません。claude は普通のコンソールで動かします。
+
+変更履歴は [CHANGELOG.md](CHANGELOG.md) にあります。
 
 ## できること
 
@@ -28,6 +30,7 @@ xyzzy の中でターミナルを動かす必要はありません。claude は�
 | `lisp/claude-ide.l` | xyzzy 側の Lisp（UTF-8 で管理。インストール時に Shift_JIS に変換） |
 | `install.ps1` | xyzzy の site-lisp にコピーするスクリプト |
 | `test/fake_cli_test.py` | Claude Code と xyzzy のふりをして中継プログラムを試すテスト |
+| `CHANGELOG.md` | 変更履歴 |
 
 ## 準備
 
@@ -52,6 +55,11 @@ xyzzy の中でターミナルを動かす必要はありません。claude は�
    (global-set-key '(#\C-c #\a) 'claude-ide-send-at-mention)
    ```
 
+### 新しい版に更新するとき
+
+1. **先に xyzzy を終了します。** 中継プログラムが動いたままだと exe を上書きできず、インストールが途中で失敗します。
+2. もう一度 `install.ps1` を実行してから、xyzzy を起動します。
+
 ## 使い方
 
 1. xyzzy で `M-x claude-ide-start` を実行し、作業するフォルダ（プロジェクトのルート）を指定します。
@@ -62,7 +70,12 @@ xyzzy の中でターミナルを動かす必要はありません。claude は�
 3. 接続するとミニバッファに「Claude Code が接続しました」と出ます。
 4. 終わるときは `M-x claude-ide-stop` を実行します（xyzzy を終了したときも自動で止まります）。
 
-うまく動かないときは、`*Claude IDE Log*` バッファに中継プログラムのログが出ています。
+### うまく動かないとき
+
+- `*Claude IDE Log*` バッファに中継プログラムのログが出ています。
+- 「関数が定義されていません: write-string」とログに出て何も送信されないのは、0.1.0 の不具合です。0.1.1 以降に更新してください。
+- 「ファイルに関連付いたバッファではありません」と出るのは、`*scratch*` やログなど、ファイルを開いていないバッファで `claude-ide-send-at-mention` を実行したときです。送りたいファイルのバッファに切り替えてから実行してください。
+- 選択範囲やカーソル位置が自動で伝わるのは、`claude-ide-start` で指定したフォルダの中のファイルだけです。
 
 ## 設定できる変数
 
@@ -90,4 +103,4 @@ python test\fake_cli_test.py (Resolve-Path bin\xyzzy-claude-bridge.exe)
 - **診断情報（getDiagnostics）は常に空です。** xyzzy に LSP のような仕組みがないためです。
 - 採用後、xyzzy で開いているファイルは自動では再読み込みされません。xyzzy の「ファイルが更新された」確認に従ってください。
 - xyzzy を強制終了すると `~/.claude/ide/` に lock ファイルが残りますが、次回の起動時に自動で消えます。
-- 選択範囲は xyzzy の「セレクション」（Shift+カーソルなど）だけが対象です。マークとポイントのリージョンは対象外です。
+- 選択範囲は xyzzy の「セレクション」（Shift+カーソルなど）だけが対象です。マークとポイントのリージョンは対象外です。矩形選択はカーソル位置だけが伝わります。

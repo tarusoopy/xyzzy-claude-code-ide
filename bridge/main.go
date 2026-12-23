@@ -40,7 +40,7 @@ import (
 )
 
 const ideName = "xyzzy"
-const version = "0.1.0"
+const version = "0.1.1"
 
 type pending struct {
 	conn *wsConn
